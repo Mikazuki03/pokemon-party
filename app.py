@@ -92,8 +92,8 @@ RESULTS = OrderedDict()
 RESULTS_MAX = 100
 
 
-def build_context():
-    """폼 값(POST)으로 추천을 만들어 화면에 넘길 값들을 돌려준다. 폼이 없으면 처음 화면용 값."""
+def build_context(params=None):
+    """입력값(params: 폼 또는 주소의 ?뒤 값)으로 추천을 만들어 화면에 넘길 값들을 돌려준다. 없으면 처음 화면용 값."""
     query, game, error = "", "", None
     style = "balanced"
     members, risky, summary = None, [], None
@@ -101,17 +101,19 @@ def build_context():
     games = party.GAMES
     dlc_off = []
     pop_note, cov_note = "", ""
+    share_url = ""      # 이 결과를 그대로 다시 볼 수 있는 주소 (공유용)
+    dlc_keys = None
 
-    if request.method == "POST":
-        query = request.form.get("pokemon", "").strip()
-        game = request.form.get("game", "")
-        allow_legendary = request.form.get("legendary") == "on"
-        style = request.form.get("style", "balanced")
+    if params is not None:
+        query = params.get("pokemon", "").strip()
+        game = params.get("game", "")
+        allow_legendary = params.get("legendary") == "on"
+        style = params.get("style", "balanced")
         if style not in STYLE_WEIGHTS:
             style = "balanced"
 
         # DLC 체크박스: 화면에서 보낸 값이 있으면 그것만, 없으면 모든 DLC 포함
-        dlc_keys = set(request.form.getlist("dlc")) if request.form.get("dlc_form") == "1" else None
+        dlc_keys = set(params.getlist("dlc")) if params.get("dlc_form") == "1" else None
         if game and dlc_keys is not None:
             dlc_off = [f"{game}:{d['key']}" for d in party.GAME_DLCS.get(game, [])
                        if d["key"] not in dlc_keys]
@@ -170,6 +172,14 @@ def build_context():
             elif pop is not None:
                 pop_note = f"인기도 기준: Smogon 대전 사용률 ({source})"
 
+            args = {"pokemon": query, "game": game, "style": style}
+            if allow_legendary:
+                args["legendary"] = "on"
+            if dlc_keys is not None:
+                args["dlc_form"] = "1"
+                args["dlc"] = sorted(dlc_keys)
+            share_url = url_for("share", **args)
+
             cov = party.coverage(game)
             if cov is not None:
                 cov_note = (f"선택한 게임에서 출현 장소를 알 수 있는 포켓몬은 약 {cov}%예요. "
@@ -180,7 +190,7 @@ def build_context():
                 allow_legendary=allow_legendary, games=games,
                 dex=party.DEX_LIST, dex_forms=party.FORM_DATA,
                 game_data=party.GAME_DATA, dlc_off=dlc_off,
-                pop_note=pop_note, cov_note=cov_note)
+                pop_note=pop_note, cov_note=cov_note, share_url=share_url)
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -188,7 +198,7 @@ def index():
     if request.method == "POST":
         # 결과를 보관하고 GET 주소로 보낸다 (새로고침해도 "양식 다시 제출"이 뜨지 않는다)
         token = secrets.token_urlsafe(8)
-        RESULTS[token] = build_context()
+        RESULTS[token] = build_context(request.form)
         while len(RESULTS) > RESULTS_MAX:
             RESULTS.popitem(last=False)
         return redirect(url_for("index", r=token), code=303)
@@ -200,6 +210,12 @@ def index():
             return redirect(url_for("index"))
         return render_template("index.html", **ctx)
     return render_template("index.html", **build_context())
+
+
+@app.route("/s")
+def share():
+    """공유용 주소: 주소에 담긴 값으로 같은 추천을 다시 만들어 보여준다 (새로고침해도 그대로)."""
+    return render_template("index.html", **build_context(request.args))
 
 
 if __name__ == "__main__":
