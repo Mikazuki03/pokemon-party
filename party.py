@@ -201,6 +201,41 @@ GAMES = _get(_PACK, "games", "data/games.json")
 ENC = _get(_PACK, "encounters", "data/encounters.json")
 EVO = _get(_PACK, "evolution", "data/evolution.json")
 FORMS = _get(_PACK, "forms", "data/forms.json")
+
+# 폼 이름 정리: PokéAPI 에는 영어 이름이 그대로 남은 폼과, 'curly-mega' 처럼 순서가 다른 메가진화가 있다
+FORM_SUFFIX_KO = {
+    "curly": "젖힌 모습", "droopy": "늘어진 모습", "stretchy": "뻗은 모습",
+    "male": "수컷", "female": "암컷", "original": "오리지널 컬러",
+    "pirouette": "스텝폼", "eternal": "영원의 꽃",
+    "small": "작은 사이즈", "large": "큰 사이즈", "super": "특대 사이즈",
+    "rapid-strike": "연격의 태세", "10-power-construct": "10% 폼 (파워 컨스트럭트)",
+    "wellspring-mask": "우물의 가면", "hearthflame-mask": "화덕의 가면",
+    "cornerstone-mask": "주춧돌의 가면",
+    "paldea-combat-breed": "팔데아 컴뱃종", "paldea-blaze-breed": "팔데아 블레이즈종",
+    "paldea-aqua-breed": "팔데아 워터종",
+}
+
+
+def normalize_forms(forms):
+    out = {}
+    for pid, fs in forms.items():
+        new = {}
+        for key, f in fs.items():
+            f = dict(f)
+            base, _, tail = f.get("label", "").partition(" (")
+            if key.endswith("-mega") and not key.startswith("mega"):
+                part = key[:-len("-mega")]                      # curly-mega -> mega-curly
+                key = "mega-" + part
+                f["kind"] = "mega"
+                f["label"] = f"메가{base} ({FORM_SUFFIX_KO.get(part, part)})"
+            elif key in FORM_SUFFIX_KO and tail and re.search(r"[A-Za-z]", tail):
+                f["label"] = f"{base} ({FORM_SUFFIX_KO[key]})"
+            new[key] = f
+        out[pid] = new
+    return out
+
+
+FORMS = normalize_forms(FORMS)
 # 직접 적어 넣은 입수 정보 (PokéAPI에 없는 정보를 보완)
 MANUAL = _get(_MAN, "acquire", "data/manual_acquire.json")
 # 대전 사용률 (없으면 인기도 기능만 꺼진다)
@@ -223,7 +258,8 @@ SETS_GROUP_BY_GAME = {"legends-za": "za", "brilliant-diamond-shining-pearl": "bd
                       "lets-go-pikachu-lets-go-eevee": "lg", "legends-arceus": None}
 NO_ABILITY_ITEM_EV = ("legends-arceus", "lets-go")   # 특성/지닌 도구/노력치가 없는 게임
 SET_SOURCE_KO = {"gen9ou": "OU", "gen9ubers": "Ubers", "gen9uu": "UU", "gen9ru": "RU", "gen9nu": "NU",
-                 "gen9pu": "PU", "gen9zu": "ZU", "gen9nationaldex": "전국도감"}
+                 "gen9pu": "PU", "gen9zu": "ZU", "gen9nationaldex": "전국도감",
+                 "gen9legendszaou": "Z-A OU", "gen8bdspou": "BDSP OU", "gen7letsgoou": "레츠고 OU"}
 
 for _g in GAMES:
     _g["name"] = GAME_NAME_FIX.get(_g["name"], _g["name"])
