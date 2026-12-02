@@ -562,6 +562,7 @@ GAME_DATA = [{"key": g["key"], "name": g["name"], "ids": g["ids"],
                        for d in g["dlcs"]],
               "regions": regions_for(g["key"]),
               "mega": game_has_mega(g["key"]),
+              "only_forms": sorted(CH_FORMS) if g["key"] == CHAMPIONS and CH else None,   # 챔피언스: 이 목록의 폼만 가능
               "blocked_forms": [k for k in sorted(set(FORM_ONLY) | set(FORM_INTRO))
                                 if not k.split(":")[1].startswith("mega") and k.split(":")[1] not in REGION_KO
                                 and not form_allowed(g["key"], k.split(":")[1], int(k.split(":")[0]))]}
@@ -576,15 +577,17 @@ def find(query, v):
         return None
     cols = ["name_base", "name_ko", "name_en"]
 
+    low = {c: d[c].astype(str).str.lower() for c in cols}   # '폴리곤Z' 처럼 대문자가 든 이름도 찾도록 소문자로 맞춘다
+
     exact = np.zeros(len(d), bool)
     for c in cols:
-        exact |= (d[c] == q).values
+        exact |= (low[c] == q).values
     if exact.any():
         return int(d.index[exact][0])
 
     part = np.zeros(len(d), bool)
     for c in cols:
-        part |= d[c].str.contains(q, regex=False, na=False).values
+        part |= low[c].str.contains(q, regex=False, na=False).values
     return int(d.index[part][0]) if part.any() else None
 
 

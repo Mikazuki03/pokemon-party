@@ -383,8 +383,8 @@
       let f = FORMS.find(function (x) { return x.norm === n; });
       if (f) return { id: f.id, name: f.label, form: f.key };
 
-      const p = DEX.find(function (x) { return x.ko === q || x.en === q; })
-             || DEX.find(function (x) { return x.ko.includes(q) || x.en.includes(q); });
+      const p = DEX.find(function (x) { return x.ko.toLowerCase() === q || x.en === q; })
+             || DEX.find(function (x) { return x.ko.toLowerCase().includes(q) || x.en.includes(q); });
       if (p) return { id: p.id, name: p.ko, form: null };
 
       f = FORMS.find(function (x) { return x.norm.includes(n); });
@@ -395,6 +395,7 @@
     // 이 게임에서 해당 폼을 쓸 수 있는가
     function formOk(g, key, id) {
       if (!key) return true;
+      if (g.only_forms) return g.only_forms.includes(id + ':' + key);   // 챔피언스: 공식 목록의 폼만
       if (g.blocked_forms && g.blocked_forms.includes(id + ':' + key)) return false;
       if (REGION_KEYS.includes(key)) return g.regions.includes(key);
       if (key.startsWith('mega')) return g.mega;
