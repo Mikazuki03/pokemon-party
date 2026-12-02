@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>포켓몬 파티 추천</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0e1220;          /* 깊은 남색 */
+      --panel: #151b2d;
+      --panel-2: #1b2237;
+      --line: #2a3350;
+      --gold: #c9a96b;        /* 샴페인 골드 */
+      --gold-soft: #e6d5a8;
+      --ivory: #ece6d8;
+      --muted: #9aa1b5;
+      --serif: "Noto Serif KR", "Batang", serif;
+      --sans: "Noto Sans KR", "Malgun Gothic", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 56px 20px 72px; background: var(--bg); color: var(--ivory);
+           font-family: var(--sans); line-height: 1.6; color-scheme: dark;
+           background-image: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(201,169,107,.14), transparent 70%); }
+    .wrap { max-width: 980px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 36px; }
+    h1 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 38px;
+         letter-spacing: .04em; color: var(--gold-soft); }
+    h1 a.home { color: inherit; text-decoration: none; }
+    h1 a.home:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 6px; }
+    .lead { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
+    .rule { width: 72px; height: 1px; margin: 20px auto 0; background: var(--gold); }
+
+    form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+           background: var(--panel); padding: 20px; border-radius: 4px;
+           border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    input[type=text], select { padding: 11px 14px; font-size: 15px; font-family: inherit;
+           color: var(--ivory); background: var(--bg); border: 1px solid var(--line);
+           border-radius: 3px; max-width: 100%; transition: border-color .15s; }
+    input[type=text] { flex: 1 1 280px; min-width: 200px; }
+    input[type=text]::placeholder { color: #666e86; }
+    input[type=text]:focus, select:focus { outline: none; border-color: var(--gold); }
+    /* 목록 내용이 바뀌어도 칸 크기가 흔들리지 않도록 폭을 고정한다 */
+    select[name=game] { width: 330px; }
+    select[name=style] { width: 200px; }
+    label { font-size: 14px; color: var(--ivory); }
+    input[type=checkbox] { accent-color: var(--gold); }
+    button { padding: 11px 26px; border: none; border-radius: 3px; cursor: pointer;
+             background: var(--gold); color: #1a1508; font-size: 15px; font-weight: 700;
+             font-family: inherit; letter-spacing: .04em; transition: background .15s; }
+    button:hover { background: var(--gold-soft); }
+    button:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 3px; }
+    /* DLC 상자는 항상 자리를 차지하고, 없을 때는 보이지 않게만 한다 */
+    .dlcbox { flex-basis: 100%; display: flex; gap: 16px; flex-wrap: wrap; align-items: center;
+              min-height: 46px; padding: 10px 14px; background: var(--panel-2);
+              border: 1px solid var(--line); border-radius: 3px; font-size: 14px; }
+    .dlcbox.empty { visibility: hidden; }
+    .dlcbox .title { font-weight: 700; color: var(--gold-soft); }
+
+    .hints { margin-top: 14px; padding: 0 4px; }
+    .hint { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .hint b { color: var(--ivory); font-weight: 500; }
+    #gameHint { margin-top: 10px; color: var(--gold-soft); min-height: 40px; }
+    #gameHint.bad { color: #f0a0a0; }
+    .error { margin-top: 18px; padding: 12px 16px; background: rgba(220,80,80,.12);
+             border: 1px solid rgba(220,80,80,.45); color: #f3b4b4; border-radius: 3px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+            gap: 22px; margin-top: 28px; }
+    /* 카드: 클릭하면 뒤집혀서 배틀 세트가 보인다 */
+    .card { position: relative; perspective: 1400px; cursor: pointer; border-radius: 4px;
+            animation: enter .5s ease both; }
+    .card:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 4px; }
+    .inner { display: grid; transition: transform .65s cubic-bezier(.4, .1, .2, 1);
+             transform-style: preserve-3d; height: 100%; }
+    .card.flipped .inner { transform: rotateY(180deg); }
+    .face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+            background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+            padding: 0 18px 18px; text-align: center; overflow: hidden;
+            box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+    .face.back { transform: rotateY(180deg); }
+    .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; }
+    .card:nth-child(4) { animation-delay: .18s; } .card:nth-child(5) { animation-delay: .24s; }
+    .card:nth-child(6) { animation-delay: .3s; }
+    @keyframes enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .card { animation: none; } .inner { transition: none; } }
+    /* 직접 고른 포켓몬은 금색 이중 테두리 */
+    .card.fav .face { border-color: var(--gold);
+                box-shadow: 0 0 0 4px var(--panel), 0 0 0 5px rgba(201,169,107,.55), 0 18px 40px rgba(0,0,0,.35); }
+    .bar { height: 3px; margin: 0 -18px; }
+    /* 진열대: 포켓몬 타입 색이 은은하게 번지는 무대 */
+    .stage { margin: 0 -18px; padding: 18px 0 8px;
+             background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--c1) 38%, transparent), transparent 66%),
+                         linear-gradient(180deg, var(--panel-2), var(--panel)); }
+    .stage img { width: 150px; height: 150px; object-fit: contain;
+                 filter: drop-shadow(0 10px 14px rgba(0,0,0,.5)); }
+    .name { margin-top: 10px; font-family: var(--serif); font-size: 20px; font-weight: 700;
+            color: var(--gold-soft); letter-spacing: .02em; }
+    .tag { display: inline-block; margin: 6px 3px 0; padding: 2px 13px; font-size: 12.5px;
+           font-weight: 700; color: #fff; border-radius: 999px;
+           text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+    .role { margin-top: 10px; color: var(--muted); font-size: 13.5px; }
+    .pop { margin-top: 6px; color: #7fd1ae; font-size: 13px; font-weight: 500; }
+    .why { margin-top: 14px; padding: 10px 12px; background: rgba(201,169,107,.09);
+           border-left: 2px solid var(--gold); color: var(--gold-soft);
+           border-radius: 2px; font-size: 13px; text-align: left; }
+    .forms { margin-top: 8px; padding: 10px 12px; background: rgba(120,150,230,.1);
+             border-left: 2px solid #7f95df; color: #c3cff3; border-radius: 2px;
+             font-size: 13px; text-align: left; }
+    .acq { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
+           font-size: 13px; color: #c7ccdb; text-align: left; }
+    .acq div { margin-top: 5px; }
+    .acq .more { margin-top: 10px; font-size: 12px; }
+    .acq .more a { color: var(--gold); text-decoration: none; border-bottom: 1px solid rgba(201,169,107,.4); }
+    .acq .more a:hover { color: var(--gold-soft); }
+    .acq .more a:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+
+    .flip-hint { margin-top: 12px; font-size: 12px; color: var(--muted); }
+    .set { margin: 14px 0 0; text-align: left; }
+    .set .row { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .set dt { flex: 0 0 56px; color: var(--muted); font-size: 13px; }
+    .set dd { margin: 0; color: var(--ivory); }
+    .set .moves { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .set .move { padding: 9px 10px; border-radius: 3px; font-size: 13.5px; font-weight: 700;
+                 color: #fff; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+    .set-src { margin-top: 14px; font-size: 12px; color: var(--muted); text-align: left; }
+    .set-src.auto { color: #d8b878; }
+    .notice { margin-top: 28px; padding: 18px 20px; background: var(--panel);
+              border: 1px solid var(--line); border-top: 2px solid var(--gold);
+              border-radius: 4px; color: var(--ivory); }
+    .notice .tag { margin-bottom: 2px; }
+    .notice .sum { margin-top: 8px; font-size: 13px; color: var(--muted); }
+    .credit { margin: 36px 0 0; padding-top: 16px; border-top: 1px solid var(--line);
+              font-size: 12px; line-height: 1.7; color: var(--muted); text-align: center; }
+    .credit a { color: var(--gold); text-decoration: none; border-bottom: 1px solid rgba(201,169,107,.4); }
+    .credit a:hover { color: var(--gold-soft); }
+    .src { margin: 10px 4px 0; font-size: 12px; color: var(--muted); }
+    .disclaimer { margin: 18px 0 0; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 4px;
+                  font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+    .disclaimer strong { color: var(--gold-soft); font-weight: 700; }
+
+    @media (max-width: 600px) {
+      body { padding-top: 36px; }
+      h1 { font-size: 30px; }
+      select[name=game], select[name=style] { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  {# 타입별 색상표 #}
+  {% set tc = {
+    '노말': '#A8A77A', '불꽃': '#EE8130', '물': '#6390F0', '전기': '#F7D02C',
+    '풀': '#7AC74C', '얼음': '#96D9D6', '격투': '#C22E28', '독': '#A33EA1',
+    '땅': '#E2BF65', '비행': '#A98FF3', '에스퍼': '#F95587', '벌레': '#A6B91A',
+    '바위': '#B6A136', '고스트': '#735797', '드래곤': '#6F35FC', '악': '#705746',
+    '강철': '#B7B7CE', '페어리': '#D685AD'
+  } %}
+
+  <div class="wrap">
+    <header>
+      <h1><a href="/" class="home" title="처음 화면으로">포켓몬 파티 추천</a></h1>
+      <p class="lead">좋아하는 포켓몬을 중심으로, 게임에 맞는 여섯 마리를 골라 드려요.</p>
+      <div class="rule"></div>
+    </header>
+
+    <form method="POST" action="/">
+      <input type="hidden" name="dlc_form" value="1">
+
+      <input type="text" name="pokemon" value="{{ query }}" autocomplete="off"
+             placeholder="좋아하는 포켓몬 (예: 리자몽, 알로라 식스테일, 메가리자몽X) - 비워 두면 알아서 골라 드려요">
+
+      <select name="game">
+        <option value="">전체 (게임 제한 없음)</option>
+        {% for g in games %}
+          <option value="{{ g.key }}" {{ 'selected' if g.key == game }}>{{ g.name }}</option>
+        {% endfor %}
+      </select>
+
+      <select name="style" title="추천 방식">
+        <option value="balanced" {{ 'selected' if style == 'balanced' }}>균형 (인기 + 상성)</option>
+        <option value="popular" {{ 'selected' if style == 'popular' }}>인기 포켓몬 위주</option>
+        <option value="types" {{ 'selected' if style == 'types' }}>상성 위주</option>
+      </select>
+
+      <label><input type="checkbox" name="legendary" {{ 'checked' if allow_legendary }}> 전설 포함</label>
+      <button type="submit">추천받기</button>
+
+      <div class="dlcbox empty" id="dlcBox"></div>
+    </form>
+    <div class="hints">
+    <div class="hint">여러 마리는 쉼표나 띄어쓰기로 구분하세요. (최대 6마리)</div>
+    <div class="hint">지방 폼은 <b>알로라 식스테일</b>처럼 지방 이름을 앞에 붙이세요. <b>기본 식스테일</b>은 기본 폼이에요.</div>
+    <div class="hint">타입이나 종족값이 바뀌는 폼은 <b>메가리자몽X</b>, <b>히트로토무</b>, <b>블랙큐레무</b>처럼 이름을 띄어쓰기 없이 입력하세요.</div>
+    <div class="hint">DLC가 있는 게임은 아래에 DLC 체크박스가 나와요. 체크를 끄면 그 DLC의 포켓몬과 입수 정보가 빠져요.</div>
+    <div class="hint" id="gameHint"></div>
+    </div>
+
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+
+    {% if members %}
+      <div class="grid">
+        {% for m in members %}
+          {% set c1 = tc.get(m.types[0], '#888888') %}
+          {% set c2 = tc.get(m.types[1], '#888888') if m.types|length > 1 else c1 %}
+
+          <div class="card {{ 'fav' if m.fav }}" style="--c1: {{ c1 }}; --c2: {{ c2 }};"
+               tabindex="0" role="button" aria-pressed="false"
+               aria-label="{{ m.name }} 카드. 누르면 배틀 세트를 보여줘요">
+           <div class="inner">
+           <div class="face front">
+            <div class="bar" style="background: linear-gradient(90deg, {{ c1 }}, {{ c2 }});"></div>
+
+            {% if m.image %}<div class="stage"><img src="{{ m.image }}" alt="{{ m.name }}"></div>{% endif %}
+            <div class="name">{{ '⭐ ' if m.fav }}{{ m.name }}</div>
+            <div>
+              {% for t in m.types %}
+                <span class="tag" style="background: {{ tc.get(t, '#888888') }};">{{ t }}</span>
+              {% endfor %}
+            </div>
+            <div class="role">{{ m.role }} · 종족값 {{ m.total }}</div>
+            {% if m.pop_text %}
+              <div class="pop">📈 {{ m.pop_text }}</div>
+            {% endif %}
+
+            <div class="why">💡 {{ m.reason }}</div>
+
+            {% if m.forms %}
+              <div class="forms">🔀 다른 폼: {{ m.forms | join(' / ') }}</div>
+            {% endif %}
+
+            <div class="acq">
+              {% if m.acquire.wild %}
+                <div>📍 출현 장소: {{ m.acquire.wild | join(' / ') }}</div>
+              {% endif %}
+              {% for line in m.acquire.pre %}
+                <div>📍 {{ line }}</div>
+              {% endfor %}
+              {% if m.acquire.missing %}
+                {% if m.acquire.no_game %}
+                  <div>📍 게임을 고르면 출현 장소를 보여줘요</div>
+                {% else %}
+                  <div>📍 이 게임의 출현 장소 정보가 없어요 (선물·이벤트·교환 등일 수 있어요)</div>
+                {% endif %}
+              {% endif %}
+              {% if m.acquire.evo %}
+                <div>🔄 진화: {{ m.acquire.evo }}</div>
+              {% endif %}
+              <div class="more">
+                <a href="{{ m.acquire.link }}" target="_blank" rel="noopener">🔎 나무위키에서 입수 방법 더 찾아보기</a>
+              </div>
+            </div>
+            <div class="flip-hint">카드를 누르면 배틀 세트가 보여요</div>
+           </div>
+
+           <div class="face back">
+            <div class="bar" style="background: linear-gradient(90deg, {{ c1 }}, {{ c2 }});"></div>
+            <div class="name" style="margin-top: 22px;">{{ m.name }}</div>
+            <div class="role">배틀 세트</div>
+            <dl class="set">
+              {% if m.battle.nature %}<div class="row"><dt>성격</dt><dd>{{ m.battle.nature }}</dd></div>{% endif %}
+              {% if m.battle.evs %}<div class="row"><dt>노력치</dt><dd>{{ m.battle.evs }}</dd></div>{% endif %}
+              {% if m.battle.ability %}<div class="row"><dt>특성</dt><dd>{{ m.battle.ability }}</dd></div>{% endif %}
+              {% if m.battle.item %}<div class="row"><dt>도구</dt><dd>{{ m.battle.item }}</dd></div>{% endif %}
+              {% if m.battle.moves %}
+                <div class="moves">
+                  {% for mv in m.battle.moves %}<div class="move" style="background: {{ tc.get(mv.type, '#2a3350') }};">{{ mv.name }}</div>{% endfor %}
+                </div>
+              {% endif %}
+            </dl>
+            {% if m.battle.note %}<div class="set-src">{{ m.battle.note }}</div>{% endif %}
+            <div class="set-src {{ 'auto' if m.battle.auto }}">{{ m.battle.source }}</div>
+            <div class="flip-hint">카드를 누르면 앞면으로 돌아가요</div>
+           </div>
+           </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      {% if risky %}
+        <div class="notice">
+          파티가 상대적으로 약한 공격 타입:
+          {% for t in risky %}
+            <span class="tag" style="background: {{ tc.get(t, '#888888') }};">{{ t }}</span>
+          {% endfor %}
+          {% if summary %}
+            <div class="sum">🛡️ 받아낼 수 있는 타입 {{ summary.defense }}/{{ summary.total }} · ⚔️ 공략할 수 있는 타입 {{ summary.offense }}/{{ summary.total }}</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="notice">
+          주요 타입에 고르게 대응하는 균형 잡힌 파티예요.
+          {% if summary %}
+            <div class="sum">🛡️ 받아낼 수 있는 타입 {{ summary.defense }}/{{ summary.total }} · ⚔️ 공략할 수 있는 타입 {{ summary.offense }}/{{ summary.total }}</div>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      {% if pop_note %}<div class="src">📈 {{ pop_note }}</div>{% endif %}
+      {% if cov_note %}<div class="src">📍 {{ cov_note }}</div>{% endif %}
+      <div class="disclaimer" role="note">
+        <strong>참고용 추천이에요.</strong>
+        상성과 대전 사용률로 계산한 제안일 뿐 정답은 아니에요. 입수 장소, 기술, 도구, 성격 같은 정보는
+        실제 게임과 다를 수 있으니 중요한 선택은 직접 확인하고, 취향대로 바꿔서 쓰세요.
+      </div>
+    {% endif %}
+
+    <footer class="credit">
+      비공식 팬 프로젝트예요. 포켓몬과 관련된 이름, 이미지는 닌텐도, 게임프릭, 포켓몬 컴퍼니의 저작물입니다.<br>
+      데이터 출처:
+      <a href="https://pokeapi.co/" target="_blank" rel="noopener">PokéAPI</a>,
+      <a href="https://www.smogon.com/stats/" target="_blank" rel="noopener">Smogon 사용률 통계</a>,
+      <a href="https://www.wikidex.net/wiki/Lista_de_localizaciones_en_todos_los_idiomas" target="_blank" rel="noopener">WikiDex</a>
+    </footer>
+  </div>
+
+  <script>
+    // 서버에서 받아 둔 데이터: 입력할 때마다 이 데이터로 바로 게임 목록을 걸러요.
+    const DEX = {{ dex | tojson }};
+    const FORMS = {{ dex_forms | tojson }};
+    const GAMES = {{ game_data | tojson }};
+    const DLC_OFF = new Set({{ dlc_off | tojson }});
+
+    GAMES.forEach(function (g) {
+      g.idSet = new Set(g.ids);
+      g.baseSet = new Set(g.base_ids);
+      g.dlcs.forEach(function (d) { d.idSet = new Set(d.ids); });
+    });
+
+    const REGION_WORDS = { '알로라': 'alola', '가라르': 'galar', '히스이': 'hisui', '팔데아': 'paldea', '기본': '' };
+    const REGION_KEYS = ['alola', 'galar', 'hisui', 'paldea'];
+
+    const input = document.querySelector('input[name="pokemon"]');
+    const select = document.querySelector('select[name="game"]');
+    const hint = document.getElementById('gameHint');
+    const dlcBox = document.getElementById('dlcBox');
+
+    function norm(s) {
+      return s.replace(/[\s()（）]/g, '').toLowerCase();
+    }
+
+    function parseQuery(query) {
+      const out = [];
+      let pending = null;
+      query.split(/[,\s/，、]+/).forEach(function (tok) {
+        if (!tok) return;
+
+        const m = tok.match(/^(.+?)[(（](.+?)[)）]$/);          // 식스테일(알로라)
+        if (m && (m[2] in REGION_WORDS)) {
+          out.push([m[1], REGION_WORDS[m[2]]]);
+          pending = null;
+          return;
+        }
+        if (tok in REGION_WORDS) {                               // 알로라 식스테일
+          pending = REGION_WORDS[tok];
+          return;
+        }
+
+        let region = pending;
+        let name = tok;
+        pending = null;
+        for (const w in REGION_WORDS) {                          // 알로라식스테일
+          if (tok.startsWith(w) && tok.length > w.length) {
+            region = REGION_WORDS[w];
+            name = tok.slice(w.length);
+            break;
+          }
+        }
+        out.push([name, region]);
+      });
+      return out;
+    }
+
+    // 폼 이름(정확히) → 포켓몬 이름 → 폼 이름(일부) 순서로 찾는다
+    function findPokemon(raw) {
+      const n = norm(raw);
+      const q = raw.toLowerCase();
+
+      let f = FORMS.find(function (x) { return x.norm === n; });
+      if (f) return { id: f.id, name: f.label, form: f.key };
+
+      const p = DEX.find(function (x) { return x.ko === q || x.en === q; })
+             || DEX.find(function (x) { return x.ko.includes(q) || x.en.includes(q); });
+      if (p) return { id: p.id, name: p.ko, form: null };
+
+      f = FORMS.find(function (x) { return x.norm.includes(n); });
+      if (f) return { id: f.id, name: f.label, form: f.key };
+      return null;
+    }
+
+    // 이 게임에서 해당 폼을 쓸 수 있는가
+    function formOk(g, key, id) {
+      if (!key) return true;
+      if (g.blocked_forms && g.blocked_forms.includes(id + ':' + key)) return false;
+      if (REGION_KEYS.includes(key)) return g.regions.includes(key);
+      if (key.startsWith('mega')) return g.mega;
+      return true;
+    }
+
+    // 입력을 분석해서 찾은 포켓몬 / 못 찾은 이름 / 등장하는 게임 목록을 돌려준다
+    function analyze() {
+      const found = [];
+      const unknown = [];
+      parseQuery(input.value).forEach(function (item) {
+        const hit = findPokemon(item[0]);
+        if (hit) {
+          found.push({ id: hit.id, name: hit.name, region: hit.form !== null ? hit.form : item[1] });
+        } else {
+          unknown.push(item[0]);
+        }
+      });
+      const ok = GAMES.filter(function (g) {
+        return found.every(function (f) {
+          return g.idSet.has(f.id) && formOk(g, f.region, f.id);
+        });
+      });
+      return { found: found, unknown: unknown, ok: ok };
+    }
+
+    // 선택한 게임의 DLC 체크박스를 그린다 (상자 자리는 항상 유지)
+    function renderDlc() {
+      const g = GAMES.find(function (x) { return x.key === select.value; });
+      dlcBox.innerHTML = '';
+      if (!g || g.dlcs.length === 0) {
+        dlcBox.classList.add('empty');
+        return;
+      }
+      dlcBox.classList.remove('empty');
+
+      const title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = 'DLC 포함:';
+      dlcBox.appendChild(title);
+
+      g.dlcs.forEach(function (d) {
+        const id = g.key + ':' + d.key;
+        const label = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.name = 'dlc';
+        cb.value = d.key;
+        cb.checked = !DLC_OFF.has(id);
+        cb.addEventListener('change', function () {
+          if (cb.checked) { DLC_OFF.delete(id); } else { DLC_OFF.add(id); }
+          updateHint();
+        });
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(' ' + d.label));
+        dlcBox.appendChild(label);
+      });
+    }
+
+    function updateHint() {
+      const a = analyze();
+      const g = GAMES.find(function (x) { return x.key === select.value; });
+      hint.className = '';
+
+      if (a.unknown.length > 0) {
+        hint.textContent = "'" + a.unknown.join(', ') + "' 포켓몬을 찾지 못했어요.";
+        return;
+      }
+      if (a.found.length > 0 && a.ok.length === 0) {
+        hint.textContent = '입력한 포켓몬(과 폼)이 모두 등장하는 게임이 없어요.';
+        return;
+      }
+
+      if (g && a.found.length > 0) {
+        const missing = [];
+        a.found.forEach(function (f) {
+          const inBase = g.baseSet.has(f.id);
+          const inDlc = g.dlcs.some(function (d) {
+            return !DLC_OFF.has(g.key + ':' + d.key) && d.idSet.has(f.id);
+          });
+          if (!inBase && !inDlc) { missing.push(f.name); }
+        });
+        if (missing.length > 0) {
+          hint.className = 'bad';
+          hint.textContent = missing.join(', ') + '은(는) 체크를 끈 DLC에서만 등장해요.';
+          return;
+        }
+      }
+
+      hint.textContent = a.found.length > 0
+        ? '입력한 포켓몬이 등장하는 게임만 표시 중 (' + a.ok.length + '개)'
+        : '';
+    }
+
+    // 사용자가 직접 고른 게임. 입력 중에 잠깐 목록에서 빠져도 기억해 두었다가, 다시 나오면 되돌려 놓는다.
+    let wanted = select.value;
+
+    function refreshGames() {
+      try {
+        const current = wanted;
+        const a = analyze();
+
+        select.innerHTML = '';
+        select.add(new Option('전체 (게임 제한 없음)', ''));
+        a.ok.forEach(function (g) { select.add(new Option(g.name, g.key)); });
+        if (Array.from(select.options).some(function (o) { return o.value === current; })) {
+          select.value = current;
+        }
+
+        renderDlc();
+        updateHint();
+      } catch (e) {
+        hint.className = 'bad';
+        hint.textContent = '게임 필터 오류: ' + e.message;
+      }
+    }
+
+    ['input', 'keyup', 'change', 'compositionend'].forEach(function (ev) {
+      input.addEventListener(ev, refreshGames);
+    });
+    select.addEventListener('change', function () { wanted = select.value; renderDlc(); updateHint(); });
+    refreshGames();
+
+    // 카드 뒤집기 (링크를 누를 때는 뒤집지 않는다)
+    document.querySelectorAll('.card').forEach(function (card) {
+      function flip() {
+        const on = card.classList.toggle('flipped');
+        card.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      card.addEventListener('click', function (e) {
+        if (e.target.closest('a')) return;
+        flip();
+      });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
+      });
+    });
+  </script>
+</body>
+</html>
