@@ -166,6 +166,7 @@ FORM_COLS = ["type1", "type2", "hp", "attack", "defense",
 # (게임 키에 들어있는 글자, 사용할 Smogon 통계 형식 - 앞에서부터 있는 것을 사용)
 # 위에서부터 먼저 맞는 규칙을 쓰므로 순서가 중요하다 (firered 는 red 보다 앞)
 POP_FORMATS = [
+    ("champions", []),          # 챔피언스는 별도 대전 환경이라 스마곤 통계를 쓰지 않는다
     ("legends-z", ["gen9legendszaou", "gen9ou"]),
     ("scarlet-violet", ["gen9ou"]),
     ("sword-shield", ["gen8ou"]),
@@ -261,8 +262,20 @@ SET_SOURCE_KO = {"gen9ou": "OU", "gen9ubers": "Ubers", "gen9uu": "UU", "gen9ru":
                  "gen9pu": "PU", "gen9zu": "ZU", "gen9nationaldex": "전국도감",
                  "gen9legendszaou": "Z-A OU", "gen8bdspou": "BDSP OU", "gen7letsgoou": "레츠고 OU"}
 
+# ---------- 포켓몬 챔피언스: 레귤레이션마다 바뀌는 정보는 data/manual.json 의 "champions" 에 적는다 ----------
+CH = _MAN.get("champions", {})
+CHAMPIONS = "champions"
+CH_FORMS = set(CH.get("forms", [])) | set(CH.get("megas", []))      # 참가 가능한 폼 "종 번호:폼 키"
+CH_ONCE = {int(x) for x in CH.get("scout_once", [])}                # 스카우트를 1번만 할 수 있는 특별한 포켓몬
+CH_NOTES = {str(k): v for k, v in CH.get("notes", {}).items()}      # 포켓몬별 입수 안내
+
 for _g in GAMES:
     _g["name"] = GAME_NAME_FIX.get(_g["name"], _g["name"])
+    if _g["key"] == CHAMPIONS and CH:
+        _g["name"] = CH.get("name", _g["name"])
+        if CH.get("species"):                    # 공식 '참가할 수 있는 포켓몬' 목록으로 교체
+            _g["ids"] = sorted(int(x) for x in CH["species"])
+            _g["base_ids"] = list(_g["ids"])
     _g.setdefault("base_ids", _g["ids"])
     _g.setdefault("dlcs", [])
 
@@ -363,6 +376,8 @@ def regions_for(game_key):
 
 
 def game_has_mega(game_key):
+    if game_key == CHAMPIONS:
+        return any(k.split(":")[1].startswith("mega") for k in CH_FORMS) if CH else False
     return any(part in game_key for part in MEGA_PARTS)
 
 
@@ -370,6 +385,8 @@ def form_allowed(game_key, form, pid=None):
     """이 게임에서 해당 폼을 쓸 수 있는가"""
     if not form:
         return True
+    if game_key == CHAMPIONS and CH and pid is not None:
+        return f"{pid}:{form}" in CH_FORMS       # 챔피언스는 공식 목록에 있는 폼만
     if pid is not None:
         k = f"{pid}:{form}"
         if k in FORM_ONLY and game_key not in FORM_ONLY[k]:
@@ -787,8 +804,20 @@ def dlc_added(pid, game_key, dlc_keys=None):
             if pid in ids and (dlc_keys is None or key in dlc_keys)]
 
 
+def champions_spots(pid):
+    """포켓몬 챔피언스는 잡지 않고 로스터 목장에서 스카우트(영입)한다"""
+    if pid in CH_ONCE:
+        out = ["스카우트로 영입 (특별한 포켓몬: 1번만 영입할 수 있고, 돌려보내도 다시 소개받을 수 없어요)"]
+    else:
+        out = ["스카우트로 영입 (로스터 목장에서 무작위로 소개받아요)"]
+    note = CH_NOTES.get(str(pid))
+    return out + ([note] if note else [])
+
+
 def wild_spots(pid, game_key, form="", limit=4, dlc_keys=None):
     """직접 적은 정보 + DLC 안내 + 선택한 게임(본편 + 선택한 DLC)의 야생 출현 장소"""
+    if game_key == CHAMPIONS and CH:
+        return champions_spots(pid)
     key_id = f"{pid}:{form}" if form else str(pid)
     pairs = [(ver, "") for ver in GAME_VERSIONS.get(game_key, [])]
     for dlc in GAME_DLCS.get(game_key, []):
@@ -845,6 +874,9 @@ def namu_link(pid):
 def acquire(v, pid, game_key, dlc_keys=None):
     names, forms = v["names"], v["forms"]
     wild = wild_spots(pid, game_key, forms.get(pid, ""), dlc_keys=dlc_keys)
+    if game_key == CHAMPIONS and CH:      # 스카우트한 포켓몬은 그대로 쓰므로 진화 정보는 필요 없다
+        return {"wild": wild, "pre": [], "evo": "", "missing": False, "no_game": False,
+                "link": namu_link(pid)}
 
     # 진화 경로: 맨 처음 형태 → 현재
     path, steps, cur = [pid], [], pid
@@ -900,6 +932,8 @@ def coverage(game_key):
     """선택한 게임의 도감 포켓몬 중 출현 정보를 알 수 있는 비율(%). 게임을 안 골랐으면 None."""
     if not game_key or game_key not in GAME_IDS:
         return None
+    if game_key == CHAMPIONS and CH:
+        return 100                       # 모두 스카우트로 얻는다
     if game_key in _cov_cache:
         return _cov_cache[game_key]
 
